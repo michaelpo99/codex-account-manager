@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +20,46 @@ if HAS_TKINTER:
     sys.modules["cx_gui"] = cx_gui
     assert SPEC.loader is not None
     SPEC.loader.exec_module(cx_gui)
+
+
+@unittest.skipUnless(HAS_TKINTER, "tkinter is not available in this Python environment")
+class CxGuiEnvironmentTests(unittest.TestCase):
+    def test_native_target_labels_are_platform_specific(self) -> None:
+        assert cx_gui is not None
+
+        self.assertEqual(cx_gui.native_target_for_system("Windows"), cx_gui.WINDOWS_TARGET)
+        self.assertEqual(cx_gui.native_target_for_system("Linux"), cx_gui.LINUX_TARGET)
+        self.assertEqual(cx_gui.native_target_for_system("Darwin"), cx_gui.MACOS_TARGET)
+
+    def test_linux_environment_has_only_linux_native_target(self) -> None:
+        assert cx_gui is not None
+
+        with mock.patch.object(cx_gui.platform, "system", return_value="Linux"):
+            with mock.patch.object(cx_gui.CxGui, "detect_wsl_distros") as detect_wsl_distros:
+                self.assertEqual(cx_gui.CxGui.detect_environment_values(), [cx_gui.LINUX_TARGET])
+                detect_wsl_distros.assert_not_called()
+
+    def test_windows_environment_keeps_native_and_wsl_targets(self) -> None:
+        assert cx_gui is not None
+
+        with mock.patch.object(cx_gui.platform, "system", return_value="Windows"):
+            with mock.patch.object(cx_gui.CxGui, "detect_wsl_distros", return_value=["Ubuntu"]):
+                self.assertEqual(
+                    cx_gui.CxGui.detect_environment_values(),
+                    [cx_gui.WINDOWS_TARGET, "WSL: Ubuntu"],
+                )
+
+    def test_unavailable_saved_target_migrates_to_current_native_target(self) -> None:
+        assert cx_gui is not None
+        app = object.__new__(cx_gui.CxGui)
+        app.gui_settings = {"target": cx_gui.WINDOWS_TARGET}
+        app.environment_values = [cx_gui.LINUX_TARGET]
+        app.startup_target_notice = None
+        app.save_gui_settings = mock.Mock()
+
+        self.assertEqual(app.load_target_setting(), cx_gui.LINUX_TARGET)
+        self.assertEqual(app.gui_settings["target"], cx_gui.LINUX_TARGET)
+        app.save_gui_settings.assert_called_once_with()
 
 
 @unittest.skipUnless(HAS_TKINTER, "tkinter is not available in this Python environment")

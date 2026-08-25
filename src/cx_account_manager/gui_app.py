@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import re
 import shutil
 import shlex
@@ -46,6 +47,8 @@ ACTIVITY_MIN_EXPANDED_HEIGHT = 150
 THEME_HINT_BLINK_INTERVAL_MS = 500
 THEME_HINT_ALERT_DURATION_MS = 15000
 WINDOWS_TARGET = "Windows Native"
+LINUX_TARGET = "Linux Native"
+MACOS_TARGET = "macOS Native"
 DEFAULT_WSL_TARGET = "WSL"
 WSL_TARGET_PREFIX = "WSL: "
 AUTO_REFRESH_DEFAULT_ENABLED = False
@@ -76,6 +79,18 @@ DEVICE_CODE_RE = re.compile(
     r"([A-Z0-9]{4,8}(?:-[A-Z0-9]{4,8}){1,3}|[A-Z0-9]{6,12})\b"
 )
 DEVICE_CODE_TOKEN_RE = re.compile(r"\b[A-Z0-9]{4,8}(?:-[A-Z0-9]{4,8}){1,3}\b")
+
+
+def native_target_for_system(system: str | None = None) -> str:
+    """Return the local auth-environment label for the host operating system."""
+    system_name = (system or platform.system()).strip().lower()
+    if system_name == "windows":
+        return WINDOWS_TARGET
+    if system_name == "linux":
+        return LINUX_TARGET
+    if system_name == "darwin":
+        return MACOS_TARGET
+    return f"{platform.system() or 'Local'} Native"
 
 
 def icon_label(icon: str, text: str) -> str:
@@ -1801,6 +1816,10 @@ class CxGui:
 
     @staticmethod
     def detect_environment_values() -> list[str]:
+        native_target = native_target_for_system()
+        if native_target != WINDOWS_TARGET:
+            return [native_target]
+
         values = [WINDOWS_TARGET]
         for distro in CxGui.detect_wsl_distros():
             values.append(f"{WSL_TARGET_PREFIX}{distro}")
@@ -1861,13 +1880,14 @@ class CxGui:
             if target in self.environment_values:
                 return target
             fallback = self.default_target_value()
-            if target == DEFAULT_WSL_TARGET or target.startswith(WSL_TARGET_PREFIX):
-                self.startup_target_notice = f"Saved Auth Environment `{target}` is unavailable; switched to `{fallback}`."
+            self.startup_target_notice = f"Saved Auth Environment `{target}` is unavailable; switched to `{fallback}`."
+            self.gui_settings["target"] = fallback
+            self.save_gui_settings()
             return fallback
         return self.default_target_value()
 
     def save_target_setting(self, target: str) -> None:
-        if target != WINDOWS_TARGET and not self.runner.is_wsl_target(target):
+        if target not in self.environment_values:
             return
         self.gui_settings["target"] = target
         self.save_gui_settings()
@@ -2515,10 +2535,7 @@ class CxGui:
         return "Backup sync " + ", ".join(parts)
 
     def default_target_value(self) -> str:
-        for target in self.environment_values:
-            if target.startswith(WSL_TARGET_PREFIX):
-                return target
-        return WINDOWS_TARGET
+        return self.environment_values[0]
 
     def log(self, text: str) -> None:
         self.output.configure(state="normal")
