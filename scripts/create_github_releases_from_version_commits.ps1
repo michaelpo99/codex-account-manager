@@ -331,7 +331,8 @@ foreach ($candidate in $releaseCandidates) {
     -PreviousCommit $candidate.PreviousCommit `
     -PreviousVersion $candidate.PreviousVersion
 
-  $notesFile = Join-Path $env:TEMP "$($candidate.Tag)-release-notes.md"
+  # GetTempPath works on Windows, Linux, and macOS even when TEMP is unset.
+  $notesFile = Join-Path ([System.IO.Path]::GetTempPath()) "$($candidate.Tag)-release-notes.md"
   Write-Utf8NoBomFile -Path $notesFile -Content $notes
 
   try {
