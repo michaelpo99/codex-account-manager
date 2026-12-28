@@ -1,6 +1,6 @@
 # Bugfix: Renew 與 Status 在憑證失效或新版 auth payload 下無法顯示或比對 identity
 
-Status: Proposed
+Status: Completed
 
 ## 1. 背景
 
